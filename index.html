@@ -90,7 +90,7 @@ footer svg{display:block;margin:auto;height:10.4px}
   const letters = [...$('name').children], words = [...document.querySelectorAll('.word')];
 
   const TILT = -14.036, PIXEL = 24.286, GRID = 106, BIG = 1.434;    // BIG: size of the mark before it joins the name
-  const CX = 131.435, CY = 32.403, SLOGAN_Y = 180.31;               // centre of the whole signature; centre of the slogan
+  const CX = 131.435, CY = 32.403;                                 // centre of the whole signature
   const clamp = v => Math.max(0, Math.min(1, v)), mix = (a, b, e) => a + (b - a) * e;
   const out = v => 1 - (1 - v) ** 3, inOut = v => v * v * (3 - 2 * v), smooth = v => v ** 3 * (v * (6 * v - 15) + 10);
   const back = v => 1 + 2.2 * (v - 1) ** 3 + 1.2 * (v - 1) ** 2;
@@ -112,23 +112,18 @@ footer svg{display:block;margin:auto;height:10.4px}
   const cell = 53, fromX = -53, fromY = -60.857, landX = cell - 4 * PIXEL;
   for (let i = 0; i < 4; i++) HOPS1.push([LAND + .07 + i * .24, .19, landX + PIXEL * (i + .5), PIXEL, PIXEL]);
   const HOME = HOPS1[3][0] + HOPS1[3][1];
-  const LEAN = HOME + .15, TYPE = LEAN + .45, FADE = HOME + 2.05;
+  const LEAN = HOME + .15, TYPE = LEAN + .45;
 
-  // 2. The pixel tumbles along the baseline, the slogan appears behind it, and the pixel becomes the period.
-  const width = stage.getBoundingClientRect().width;
-  const K = Math.min(1.22, innerWidth * .92 / width);               // size of the slogan while it is alone
-  const base = CY + K * (189.713 - SLOGAN_Y), dot = 6.149 * K, edge = CX + K * (387.777 - CX);
-  const SHRINK = 4;
-  const sizes = (S, n) => [...Array(n + 1).fill(S), ...Array.from({length: SHRINK}, (_, j) => S * (dot / S) ** ((j + 1) / SHRINK))];
-  const travel = (S, n) => sizes(S, n).reduce((a, b) => a + b) - S / 2;
-  let run;
-  for (let n = 5; n < 20; n++) {                                    // whole number of tumbles from the exact centre
-    let lo = 10, hi = 50;
-    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; travel(m, n) < edge - CX ? lo = m : hi = m; }
-    if (!run || Math.abs(lo - PIXEL) < Math.abs(run[0] - PIXEL)) run = [lo, n];
-  }
-  const side = sizes(...run), ROLL = FADE + 1.55, HOPS2 = [];
-  let t0 = ROLL, x0 = CX + side[0] / 2;
+  // 2. With the whole name in place, a second pixel drops out of the first, lands on the slogan's line below the logo
+  // and tumbles along it. The slogan appears behind it, and it becomes the period. The first pixel stays in its cell.
+  const FALL = HOME + 2.05, LAND2 = FALL + .42, ROLL = LAND2 + .1;
+  const base = 189.713, dot = 6.149, edge = 387.777, cellX = 64.272, cellY = 38.564 + CY, SHRINK = 4;
+  const sizes = n => [...Array(n + 1).fill(PIXEL), ...Array.from({length: SHRINK}, (_, j) => PIXEL * (dot / PIXEL) ** ((j + 1) / SHRINK))];
+  const from = n => edge - sizes(n).reduce((a, b) => a + b) + PIXEL / 2;       // where n whole tumbles have to start
+  let turns = 1;
+  while (from(turns + 1) > cellX - 4) turns++;                      // it lands right under its cell
+  const side = sizes(turns), landX2 = from(turns), HOPS2 = [];
+  let t0 = ROLL, x0 = landX2 + PIXEL / 2;
   for (let i = 0; i < side.length - 1; i++) {
     const last = side.length - 2, d = i < 2 ? .17 : i > last - 2 ? .16 : .13;
     HOPS2.push([t0, d, x0, side[i], side[i + 1]]);
@@ -137,14 +132,13 @@ footer svg{display:block;margin:auto;height:10.4px}
   const DOT = t0 - .03;
   const starts = [];
   words.forEach((w, i) => {                                         // a word appears once the pixel has passed it
-    const b = w.getBBox(), right = CX + K * (b.x + b.width - CX);
+    const b = w.getBBox(), right = b.x + b.width;
     let t = ROLL + .1 + i * .11;
     for (; t < DOT; t += .01) { const c = tumble(HOPS2, t, base); if (c.x - c.s / 2 > right - 12) break; }
     starts.push(Math.max(t, i ? starts[i - 1] + .09 : 0));
   });
 
-  // 3. The slogan takes its place and the logo returns above it.
-  const MERGE = DOT + 1.55, RETURN = MERGE + .45, END = RETURN + 1.1;
+  const END = DOT + 1.4;
 
   const START = {P: [1, 0], Z: [0, 1], L: [0, 0]}, HOMES = {P: [0, 0], Z: [1, 0], L: [0, 1]};
   const MOVES = [['Z', 1, 1], ['L', 0, 1], ['P', 0, 0], ['Z', 1, 0]];
@@ -156,8 +150,9 @@ footer svg{display:block;margin:auto;height:10.4px}
       const e = out(clamp((t - 1 - i * .34) / .27)), p = at[l];
       at[l] = [mix(p[0], x, e), mix(p[1], y, e)];
     });
+    const logoY = CY * (1 - phase(t, FALL, FALL + .7));                // the logo makes room for the slogan
     const v = clamp((t - LEAN) / .6), e = inOut(v), lean = v > 0 ? TILT * back(v) : 0;
-    const whole = `translate(${CX * (1 - e)} ${t < MERGE ? CY : 0}) scale(${mix(BIG, 1, e)}) rotate(${lean})`;
+    const whole = `translate(${CX * (1 - e)} ${logoY}) scale(${mix(BIG, 1, e)}) rotate(${lean})`;
     const pop = {};
     ['L', 'P', 'Z'].forEach((l, i) => {
       const u = clamp((t - .25 - i * .09) / .32), z = pop[l] = u > 0 ? Math.max(0, back(u)) : 0;
@@ -166,19 +161,17 @@ footer svg{display:block;margin:auto;height:10.4px}
     });
     const typed = Math.floor((t - TYPE) / .055);
     letters.forEach((l, i) => l.setAttribute('visibility', i < typed ? 'visible' : 'hidden'));
-    $('name').setAttribute('transform', `translate(0 ${t < MERGE ? CY : 0})`);
-    show($('logo'), t < MERGE ? 1 - phase(t, FADE, FADE + .8) : phase(t, RETURN, RETURN + .6));
-    $('spot').setAttribute('visibility', t < MERGE ? 'hidden' : 'visible');
+    $('name').setAttribute('transform', `translate(0 ${logoY})`);
+    $('spot').setAttribute('visibility', t < FALL ? 'hidden' : 'visible');
+    $('spot').setAttribute('transform', `translate(0 ${logoY})`);
 
     // slogan
-    const m = phase(t, MERGE, MERGE + .7);
-    slogan.setAttribute('transform', `translate(${CX} ${mix(CY, SLOGAN_Y, m)}) scale(${mix(K, 1, m)}) translate(${-CX} ${-SLOGAN_Y})`);
     words.forEach((w, i) => show(w, smooth(clamp((t - starts[i]) / .55))));
     $('period').setAttribute('visibility', t < DOT ? 'hidden' : 'visible');
 
     // pixel
     let c, frame = '';
-    if (t < FADE + .1) {
+    if (t < FALL) {
       frame = whole;
       if (t < DROP) {
         const x = at.P[0] * GRID - 53, y = at.P[1] * GRID - 53;
@@ -188,12 +181,12 @@ footer svg{display:block;margin:auto;height:10.4px}
         c = {x: mix(fromX, landX, u), y: fromY - 45 * u + (cell - fromY + 45) * u * u, s: PIXEL, a: 0};
       } else c = tumble(HOPS1, t, cell + PIXEL / 2);
     } else if (t < ROLL) {
-      const u = phase(t, FADE + .1, FADE + 1.15);
-      c = {x: mix(64.272, CX, u), y: mix(38.564 + CY, base - side[0] / 2, u), s: mix(PIXEL, side[0], u), a: TILT * (1 - u)};
+      const u = clamp((t - FALL) / (LAND2 - FALL));                  // free fall, straightening on the way
+      c = {x: mix(cellX, landX2, u), y: mix(cellY, base - PIXEL / 2, u * u), s: PIXEL, a: TILT * (1 - inOut(u))};
     } else c = tumble(HOPS2, t, base);
     cube.setAttribute('visibility', t < DOT && c.s > 0 ? 'visible' : 'hidden');
     cube.setAttribute('transform', `${frame} translate(${c.x} ${c.y}) rotate(${c.a}) scale(${c.s})`);
-    show(footer, phase(t, RETURN + .4, END));
+    show(footer, phase(t, DOT + .7, END));
   }
 
   // Sound: [time, voice, volume, pan]. The film's tick for each tile and its drop where the pixel comes to rest;
@@ -202,6 +195,7 @@ footer svg{display:block;margin:auto;height:10.4px}
   MOVES.forEach((m, i) => cues.push([1.19 + i * .34, 'tick', 1, i % 3 ? -.12 : .12]));
   cues.push([LAND, 'tick', .4, -.05]);
   HOPS1.forEach(([a, d], i) => cues.push(i < 3 ? [a + d, 'tick', .4, .04 * i] : [a + d, 'drop', 1, .12]));
+  cues.push([LAND2, 'tick', .4, 0]);
   HOPS2.forEach(([a, d], i) => cues.push(i < HOPS2.length - 1 ? [a + d, 'tick', .2, i / HOPS2.length * .4] : [a + d, 'drop', .6, .4]));
   return {draw, END, cues};
   }
